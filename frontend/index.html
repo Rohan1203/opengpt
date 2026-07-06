@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>OpenGPT</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- App loading spinner (shown until auth resolves) -->
+  <div id="app-loading">
+    <div class="spinner"></div>
+  </div>
+
+  <!-- Auth overlay (shown when no valid key in localStorage) -->
+  <div id="auth-overlay" class="hidden">
+    <div id="auth-box">
+      <div id="auth-logo">OpenGPT</div>
+      <p id="auth-subtitle">Enter your access key to continue</p>
+      <input id="auth-key-input" type="password" placeholder="sk-..." autocomplete="off" />
+      <button id="auth-submit-btn">Continue</button>
+      <p id="auth-error" class="hidden">Invalid or revoked access key.</p>
+    </div>
+  </div>
+
+  <!-- Main app (hidden until auth passes) -->
+  <div id="layout" class="hidden">
+
+    <!-- Sidebar -->
+    <aside id="sidebar">
+      <div id="sidebar-header">
+        <span class="sidebar-title">Chats</span>
+        <button id="new-chat-btn" title="New chat">+</button>
+      </div>
+      <div id="thread-list"></div>
+    </aside>
+
+    <!-- Main -->
+    <div id="main">
+      <header>
+        <div id="header-left">
+          <button id="sidebar-toggle" title="Toggle sidebar">&#9776;</button>
+          <h1 id="thread-title">New Chat</h1>
+        </div>
+        <div id="header-controls">
+          <select id="model-select"><option value="">Loading models...</option></select>
+          <!-- Admin-only buttons -->
+          <button id="models-btn" class="admin-only hidden" title="Manage models">Models</button>
+          <button id="keys-btn" class="admin-only hidden" title="Manage access keys">Keys</button>
+          <button id="settings-btn" title="Model settings">Settings</button>
+          <!-- User badge -->
+          <div id="user-badge">
+            <span id="user-role-badge"></span>
+          </div>
+          <button id="logout-btn" title="Logout">Logout</button>
+        </div>
+      </header>
+
+      <!-- Settings panel -->
+      <div id="settings-panel" class="hidden">
+        <div class="settings-grid">
+          <label>
+            System Prompt
+            <textarea id="system-prompt" rows="2" placeholder="You are a helpful assistant..."></textarea>
+          </label>
+          <label>
+            Temperature <span id="temp-val">0.7</span>
+            <input type="range" id="temperature" min="0" max="2" step="0.05" value="0.7" />
+          </label>
+          <label>
+            Top P <span id="top-p-val">0.9</span>
+            <input type="range" id="top-p" min="0" max="1" step="0.05" value="0.9" />
+          </label>
+          <label>
+            Top K <span id="top-k-val">40</span>
+            <input type="range" id="top-k" min="1" max="100" step="1" value="40" />
+          </label>
+          <label>
+            Repeat Penalty <span id="rp-val">1.1</span>
+            <input type="range" id="repeat-penalty" min="1" max="2" step="0.05" value="1.1" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Context bar -->
+      <div id="context-bar">
+        <span id="context-label">Context: 0 / 4096 tokens</span>
+        <div id="context-track"><div id="context-fill"></div></div>
+      </div>
+
+      <div id="messages"></div>
+
+      <!-- Voice mode status bar -->
+      <div id="voice-mode-bar" class="hidden">
+        <span class="voice-dot" id="voice-status-dot"></span>
+        <span id="voice-status-text">Friday is listening...</span>
+        <button type="button" id="voice-mode-exit" title="Exit voice mode">✕</button>
+      </div>
+
+      <form id="chat-form">
+        <div id="input-wrap">
+          <textarea
+            id="input"
+            placeholder="Type a message... (Enter to send, Shift+Enter for new line)"
+            rows="2"
+            autofocus
+          ></textarea>
+          <button type="button" id="mic-btn" title="Voice input">🎙</button>
+        </div>
+        <button type="button" id="voice-mode-btn" class="admin-only hidden" title="Voice mode — talk to Friday">🔊</button>
+        <button type="submit" id="send-btn">Send</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Sidebar backdrop (mobile only) -->
+  <div id="sidebar-backdrop"></div>
+
+  <!-- Voice mode overlay -->
+  <div id="voice-overlay" class="hidden">
+    <div id="voice-orb-wrap">
+      <div class="v-ring v-ring-1"></div>
+      <div class="v-ring v-ring-2"></div>
+      <div class="v-ring v-ring-3"></div>
+      <div id="voice-orb"></div>
+    </div>
+    <div id="voice-greeting"></div>
+    <div id="voice-overlay-label"></div>
+    <div id="voice-interrupt-hint">tap orb to interrupt</div>
+    <button type="button" id="voice-overlay-exit">Exit voice mode</button>
+  </div>
+
+  <!-- Models modal (admin only) -->
+  <div id="models-modal" class="modal-overlay hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Model Manager</h2>
+        <button id="models-modal-close">&#10005;</button>
+      </div>
+      <div class="modal-section">
+        <div class="pull-row">
+          <input id="pull-input" type="text" placeholder="e.g. llama3.2, mistral, codellama:7b" />
+          <button id="pull-btn">Pull</button>
+        </div>
+        <div id="pull-progress" class="hidden">
+          <div class="pull-status-text" id="pull-status"></div>
+          <div class="pull-track"><div id="pull-fill"></div></div>
+        </div>
+      </div>
+      <div class="modal-section">
+        <div class="modal-section-title">Installed Models</div>
+        <div id="installed-models"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keys modal (admin only) -->
+  <div id="keys-modal" class="modal-overlay hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Access Keys</h2>
+        <button id="keys-modal-close">&#10005;</button>
+      </div>
+
+      <div class="modal-section">
+        <div class="modal-section-title">Generate New Key</div>
+        <div class="pull-row">
+          <input id="key-name-input" type="text" placeholder="Key name (e.g. Alice, CI Bot)" />
+          <select id="key-role-select">
+            <option value="user">User</option>
+            <option value="admin">Admin</option>
+          </select>
+          <button id="key-gen-btn">Generate</button>
+        </div>
+        <div id="new-key-display" class="hidden">
+          <div class="new-key-label">Copy this key now — it won't be shown again:</div>
+          <div class="new-key-row">
+            <code id="new-key-value"></code>
+            <button id="copy-key-btn">Copy</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-section">
+        <div class="modal-section-title">Active Keys</div>
+        <div id="keys-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
